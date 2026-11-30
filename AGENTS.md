@@ -2,7 +2,8 @@ Blog posts must be with txt extension in src directory
 Blog posts text is extended blog format
 To make upload use "PYTHONIOENCODING=utf-8 python3 compileAndUpload.py [blog post filename without txt extension]
 Blog post must be in utf-8
-Post category must be software or notes
+Post category must be software or notes or games
+If it is zefir1990 software or a game then category is software or games, otherwise it is notes
 Category software is used when it is post about presenting new software
 Links must be from new line
 Posts in src directory must be in russian language by default
