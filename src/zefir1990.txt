@@ -12,7 +12,7 @@ zefir1990.jpg
 
 Имею опыт системного программирования, разработки драйверов для macOS, embedded-разработки и работы с архитектурами x86, ARM, PowerPC, Motorola 68000, Z80 и MSP430. Автор как минимум трёх VPN-клиентов.
 
-Среди клиентов: Decathlon, Fitbit, Doctis.
+Среди клиентов: Decathlon, Fitbit (Google), Doctis.
 
 Если вы хотите создать приложение или игру — напишите мне, обсудим задачу и возможности реализации.
 
@@ -24,9 +24,9 @@ Twitch: <a href="https://twitch.tv/zefir1990" target="_blank">twitch.tv/zefir199
 Youtube: <a href="https://www.youtube.com/@zefir1990_live" target="_blank">https://www.youtube.com/@zefir1990_live</a>
 ArtStation: <a href="https://zefir1990.artstation.com">zefir1990.artstation.com</a>
 <RUONLY>
-Kwork: <a href="https://kwork.ru/in/zefir1990/" target="_blank">https://kwork.ru/in/zefir1990/</a>
+Kwork: <a href="https://kwork.ru/user/zefir1990" target="_blank">https://kwork.ru/user/zefir1990</a>
 </RUONLY>
 <NOTRU>
-Kwork: <a href="https://kwork.com/user/zefir1990/" target="_blank">https://kwork.com/in/zefir1990/</a>
+Kwork: <a href="https://kwork.com/user/zefir1990/" target="_blank">https://kwork.com/user/zefir1990/</a>
 </NOTRU>
-Instagram: https://www.instagram.com/zefir1990
+Instagram: <a href="https://www.instagram.com/zefir1990" target="_blank">https://www.instagram.com/zefir1990</a>
