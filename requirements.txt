@@ -1,0 +1,4 @@
+requests
+python-dotenv
+curl_cffi
+openai
