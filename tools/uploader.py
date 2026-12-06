@@ -1,43 +1,21 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 import argparse
-import json
-import os
 import re
 import sys
 import urllib.error
-import urllib.parse
-import urllib.request
 from typing import Dict, List, Optional, Tuple
 
-REQUEST_TIMEOUT = 60
-DEFAULT_SITE_URL = "https://zefir1990.space"
-EDITOR_KEY_HEADER = "rusty-blogger-post-editor-key"
+from blogApi import (
+    BlogApiError,
+    RustyBloggerClient,
+    configured_editor_key,
+    configured_site_url,
+    load_environment_file,
+    repository_directory,
+)
 
 TITLE_PATTERN = re.compile(r"\{:([A-Za-z0-9_-]+)\}(.*?)\{:\}", re.DOTALL)
 SECTION_START_PATTERN = re.compile(r"^\{:([A-Za-z0-9_-]+)\}(.*)$")
 SECTION_END_PATTERN = re.compile(r"^\{:\}$")
-
-
-class BlogApiError(Exception):
-    pass
-
-
-def load_environment_file(directory: str) -> None:
-    path = os.path.join(directory, ".env")
-    if not os.path.isfile(path):
-        return
-    with open(path, "r", encoding="utf-8") as file:
-        for line in file:
-            stripped_line = line.strip()
-            if not stripped_line or stripped_line.startswith("#") or "=" not in stripped_line:
-                continue
-            name, value = stripped_line.split("=", 1)
-            name = name.strip()
-            value = value.strip().strip('"').strip("'")
-            if name and name not in os.environ:
-                os.environ[name] = value
 
 
 def parse_categories(line: str) -> List[str]:
@@ -107,84 +85,17 @@ def parse_compiled_post(path: str) -> Tuple[str, List[str], Dict[str, str], Dict
     return slug, categories, titles, sections
 
 
-def request_json(
-    method: str,
-    url: str,
-    headers: Optional[Dict[str, str]] = None,
-    payload: Optional[dict] = None,
-) -> Tuple[int, str]:
-    data = None
-    request_headers = {"Accept": "application/json"}
-    if headers:
-        request_headers.update(headers)
-    if payload is not None:
-        data = json.dumps(payload).encode("utf-8")
-        request_headers["Content-Type"] = "application/json"
-    request = urllib.request.Request(url, data=data, headers=request_headers, method=method)
-    try:
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-            return response.status, response.read().decode("utf-8")
-    except urllib.error.HTTPError as error:
-        return error.code, error.read().decode("utf-8", errors="replace")
-
-
-class RustyBloggerClient:
-    def __init__(self, site_url: str, editor_key: str) -> None:
-        self.site_url = site_url.rstrip("/")
-        self.editor_key = editor_key
-
-    def existing_post(self, slug: str, language: str) -> Optional[dict]:
-        encoded_slug = urllib.parse.quote(slug, safe="")
-        query = urllib.parse.urlencode({"lang": language})
-        status, body = request_json(
-            "GET",
-            f"{self.site_url}/api/posts/{encoded_slug}?{query}",
-        )
-        if status == 404:
-            return None
-        if status != 200:
-            raise BlogApiError(f"GET failed: {status} {body[:200]}")
-        post = json.loads(body)
-        if post.get("language") != language:
-            return None
-        return post
-
-    def upsert_post(self, post: dict) -> None:
-        existing_post = self.existing_post(post["slug"], post["language"])
-        encoded_slug = urllib.parse.quote(post["slug"], safe="")
-        write_headers = {EDITOR_KEY_HEADER: self.editor_key}
-        if existing_post is None:
-            status, body = request_json(
-                "POST",
-                f"{self.site_url}/api/posts",
-                headers=write_headers,
-                payload=post,
-            )
-        else:
-            post["published_unix_seconds"] = existing_post.get("published_unix_seconds")
-            post["published_date"] = existing_post.get("published_date")
-            status, body = request_json(
-                "PUT",
-                f"{self.site_url}/api/posts/{encoded_slug}",
-                headers=write_headers,
-                payload=post,
-            )
-        if status not in (200, 201):
-            raise BlogApiError(f"write failed: {status} {body[:200]}")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Create or update RustyBlogger post variants.")
     parser.add_argument("--post", required=True, help="Path to the compiled post file.")
     args = parser.parse_args()
 
-    repository_directory = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    load_environment_file(repository_directory)
+    load_environment_file(repository_directory())
 
-    site_url = os.environ.get("RUSTY_BLOGGER_SITE_URL", DEFAULT_SITE_URL)
-    editor_key = os.environ.get("RUSTY_BLOGGER_POST_EDITOR_KEY", "").strip()
-    if not editor_key:
-        print("RUSTY_BLOGGER_POST_EDITOR_KEY is not set", file=sys.stderr)
+    try:
+        client = RustyBloggerClient(configured_site_url(), configured_editor_key())
+    except BlogApiError as error:
+        print(error, file=sys.stderr)
         return 1
 
     try:
@@ -193,7 +104,6 @@ def main() -> int:
         print(error, file=sys.stderr)
         return 1
 
-    client = RustyBloggerClient(site_url, editor_key)
     failures = 0
     for language, body_html in sections.items():
         title = titles.get(language)

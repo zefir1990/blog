@@ -1,83 +1,70 @@
-import requests
-import os
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
 import argparse
-import sys
 import mimetypes
-from requests.auth import HTTPBasicAuth
-from dotenv import load_dotenv
+import os
+import sys
 
-load_dotenv()
+from blogApi import (
+    BlogApiError,
+    RustyBloggerClient,
+    configured_editor_key,
+    configured_site_url,
+    load_environment_file,
+    media_public_url,
+    repository_directory,
+    validate_media_name,
+)
 
-def check_if_exists(site_url, username, app_password, filename):
-    search_name = os.path.basename(filename)
-    url = f'{site_url}/wp-json/wp/v2/media'
-    params = {
-        'search': search_name,
-        'per_page': 1
-    }
+LOCAL_MEDIA_DIRECTORY = os.path.join(".", "media")
 
-    response = requests.get(
-        url,
-        params=params,
-        auth=HTTPBasicAuth(username, app_password)
-    )
 
-    if response.status_code == 200:
-        media_items = response.json()
-        for item in media_items:
-            source_url = item.get('source_url', '')
-            if search_name in source_url:
-                return item
-    return None
+def resolve_local_path(raw_media: str) -> str:
+    if os.path.isabs(raw_media) or os.path.isfile(raw_media):
+        return raw_media
+    return os.path.join(LOCAL_MEDIA_DIRECTORY, raw_media)
 
-def upload_to_wordpress(file_path, site_url, username, app_password):
-    file_path = f"./media/{file_path}"
-    if not os.path.exists(file_path):
-        print(f"Error: The file '{file_path}' was not found.", file=sys.stderr)
-        return
 
-    if args.override == False:
-        print(f"Checking if '{os.path.basename(file_path)}' already exists...", file=sys.stderr)
-        existing_media = check_if_exists(site_url, username, app_password, file_path)
+def read_media_content(local_path: str) -> bytes:
+    if not os.path.isfile(local_path):
+        raise BlogApiError(f"media file was not found: {local_path}")
+    with open(local_path, "rb") as file:
+        return file.read()
 
-        if existing_media:
-            print(existing_media['source_url'])
-            return
 
-    print("No duplicate found. Proceeding with upload...", file=sys.stderr)
-    url = f'{site_url}/wp-json/wp/v2/media'
-    filename = os.path.basename(file_path)
+def guess_content_type(name: str) -> str:
+    return mimetypes.guess_type(name)[0] or "application/octet-stream"
 
-    mime_type, _ = mimetypes.guess_type(file_path)
-    if not mime_type:
-        mime_type = 'application/octet-stream'
 
-    with open(file_path, 'rb') as file:
-        headers = {
-            'Content-Disposition': f'attachment; filename={filename}',
-            'Content-Type': mime_type,
-        }
-        response = requests.post(
-            url,
-            headers=headers,
-            data=file,
-            auth=HTTPBasicAuth(username, app_password)
-        )
-
-    if response.status_code == 201:
-        print(response.json().get('source_url'))
-    else:
-        print(f'Error: {response.status_code}', file=sys.stderr)
-        print(response.text, file=sys.stderr)
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Upload any file to WordPress with duplicate checking.')
-    parser.add_argument('media', type=str, help='The path of the file to upload')
-    parser.add_argument('--override', action='store_true', help='Enable override mode to bypass duplicate checking')
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Upload or delete RustyBlogger media files.")
+    parser.add_argument("media", help="Media file path, relative to ./media or absolute")
+    parser.add_argument("--override", action="store_true", help="Replace an existing media file")
+    parser.add_argument("--delete", action="store_true", help="Delete the media file from the server")
     args = parser.parse_args()
 
-    site_url = os.environ["SITE_URL"]
-    username = os.environ["SITE_USER"]
-    app_password = os.environ["SITE_PASSWORD"]
+    load_environment_file(repository_directory())
 
-    upload_to_wordpress(args.media, site_url, username, app_password)
+    try:
+        name = validate_media_name(os.path.basename(args.media))
+        client = RustyBloggerClient(configured_site_url(), configured_editor_key())
+        public_url = media_public_url(name, client.site_url)
+        if args.delete:
+            client.delete_media(name)
+            print(f"Deleted: {public_url}")
+            return 0
+        if client.media_exists(name) and not args.override:
+            print(f"Already present: {public_url}")
+            return 0
+        content = read_media_content(resolve_local_path(args.media))
+        client.upload_media(name, content, guess_content_type(name))
+        print(f"Uploaded: {public_url}")
+    except (BlogApiError, OSError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
