@@ -3,15 +3,16 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 REQUEST_TIMEOUT_SECONDS = 120
-DEFAULT_SITE_URL = "https://zefir1990.space"
 DEFAULT_MEDIA_BASE_URL = "/media"
 EDITOR_KEY_HEADER = "rusty-blogger-post-editor-key"
-EDITOR_KEY_ENVIRONMENT_VARIABLE = "RUSTY_BLOGGER_POST_EDITOR_KEY"
-SITE_URL_ENVIRONMENT_VARIABLE = "RUSTY_BLOGGER_SITE_URL"
-MEDIA_BASE_URL_ENVIRONMENT_VARIABLE = "RUSTY_BLOGGER_MEDIA_BASE_URL"
+SITES_ENVIRONMENT_VARIABLE = "RUSTY_BLOGGER_SITES"
+SITE_URL_KEY = "site"
+EDITOR_KEY_KEY = "editorKey"
+MEDIA_BASE_URL_KEY = "mediaBaseUrl"
 MEDIA_FORBIDDEN_CHARACTERS = ":*?\"<>|"
 MEDIA_FORBIDDEN_TRAILING_CHARACTERS = (".", " ")
 ERROR_BODY_PREVIEW_BYTES = 200
@@ -41,25 +42,52 @@ def repository_directory() -> str:
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def configured_site_url() -> str:
-    return os.environ.get(SITE_URL_ENVIRONMENT_VARIABLE, DEFAULT_SITE_URL).strip().rstrip("/")
+@dataclass(frozen=True)
+class BlogSite:
+    site_url: str
+    editor_key: str
+    media_base_url: str
+
+    def media_public_url(self, name: str) -> str:
+        if self.media_base_url.startswith(("http://", "https://")):
+            prefix = self.media_base_url
+        else:
+            prefix = f"{self.site_url}{self.media_base_url}"
+        return f"{prefix}/{urllib.parse.quote(name)}"
+
+
+def parse_site(entry: Any) -> BlogSite:
+    if not isinstance(entry, dict):
+        raise BlogApiError(f"{SITES_ENVIRONMENT_VARIABLE} entries must be JSON objects")
+    site_url = str(entry.get(SITE_URL_KEY, "")).strip().rstrip("/")
+    if not site_url:
+        raise BlogApiError(f"{SITES_ENVIRONMENT_VARIABLE} entry is missing {SITE_URL_KEY}")
+    editor_key = str(entry.get(EDITOR_KEY_KEY, "")).strip()
+    if not editor_key:
+        raise BlogApiError(
+            f"{SITES_ENVIRONMENT_VARIABLE} entry for {site_url} is missing {EDITOR_KEY_KEY}"
+        )
+    media_base_url = str(entry.get(MEDIA_BASE_URL_KEY, DEFAULT_MEDIA_BASE_URL))
+    return BlogSite(site_url, editor_key, media_base_url.strip().rstrip("/") or DEFAULT_MEDIA_BASE_URL)
+
+
+def configured_sites() -> List[BlogSite]:
+    raw_sites = os.environ.get(SITES_ENVIRONMENT_VARIABLE, "").strip()
+    if not raw_sites:
+        raise BlogApiError(f"{SITES_ENVIRONMENT_VARIABLE} is not set")
+    try:
+        site_entries = json.loads(raw_sites)
+    except json.JSONDecodeError as error:
+        raise BlogApiError(f"{SITES_ENVIRONMENT_VARIABLE} is not valid JSON: {error}") from error
+    if not isinstance(site_entries, list) or not site_entries:
+        raise BlogApiError(f"{SITES_ENVIRONMENT_VARIABLE} must be a non-empty JSON array")
+    return [parse_site(entry) for entry in site_entries]
 
 
 def configured_media_base_url() -> str:
-    media_base_url = os.environ.get(MEDIA_BASE_URL_ENVIRONMENT_VARIABLE, DEFAULT_MEDIA_BASE_URL)
-    return media_base_url.strip().rstrip("/")
-
-
-def configured_editor_key() -> str:
-    editor_key = os.environ.get(EDITOR_KEY_ENVIRONMENT_VARIABLE, "").strip()
-    if not editor_key:
-        raise BlogApiError(f"{EDITOR_KEY_ENVIRONMENT_VARIABLE} is not set")
-    return editor_key
-
-
-def media_public_url(name: str, site_url: str = "") -> str:
-    prefix = site_url.rstrip("/")
-    return f"{prefix}{configured_media_base_url()}/{urllib.parse.quote(name)}"
+    if not os.environ.get(SITES_ENVIRONMENT_VARIABLE, "").strip():
+        return DEFAULT_MEDIA_BASE_URL
+    return configured_sites()[0].media_base_url
 
 
 def validate_media_name(raw_name: str) -> str:
@@ -82,9 +110,10 @@ def media_api_path(name: str) -> str:
 
 
 class RustyBloggerClient:
-    def __init__(self, site_url: str, editor_key: str) -> None:
-        self.site_url = site_url.rstrip("/")
-        self.editor_key = editor_key
+    def __init__(self, site: BlogSite) -> None:
+        self.site = site
+        self.site_url = site.site_url
+        self.editor_key = site.editor_key
 
     def send(
         self,

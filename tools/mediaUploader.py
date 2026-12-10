@@ -9,10 +9,8 @@ import sys
 from blogApi import (
     BlogApiError,
     RustyBloggerClient,
-    configured_editor_key,
-    configured_site_url,
+    configured_sites,
     load_environment_file,
-    media_public_url,
     repository_directory,
     validate_media_name,
 )
@@ -47,23 +45,31 @@ def main() -> int:
     load_environment_file(repository_directory())
 
     try:
+        sites = configured_sites()
         name = validate_media_name(os.path.basename(args.media))
-        client = RustyBloggerClient(configured_site_url(), configured_editor_key())
-        public_url = media_public_url(name, client.site_url)
-        if args.delete:
-            client.delete_media(name)
-            print(f"Deleted: {public_url}")
-            return 0
-        if client.media_exists(name) and not args.override:
-            print(f"Already present: {public_url}")
-            return 0
-        content = read_media_content(resolve_local_path(args.media))
-        client.upload_media(name, content, guess_content_type(name))
-        print(f"Uploaded: {public_url}")
+        content = b"" if args.delete else read_media_content(resolve_local_path(args.media))
     except (BlogApiError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
-    return 0
+
+    failures = 0
+    for site in sites:
+        client = RustyBloggerClient(site)
+        public_url = site.media_public_url(name)
+        try:
+            if args.delete:
+                client.delete_media(name)
+                print(f"Deleted: {public_url}")
+                continue
+            if client.media_exists(name) and not args.override:
+                print(f"Already present: {public_url}")
+                continue
+            client.upload_media(name, content, guess_content_type(name))
+            print(f"Uploaded: {public_url}")
+        except (BlogApiError, OSError) as error:
+            print(f"{site.site_url}: failed: {error}", file=sys.stderr)
+            failures += 1
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

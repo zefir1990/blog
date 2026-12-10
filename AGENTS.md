@@ -9,7 +9,7 @@ Links must be from new line
 Posts in src directory must be in russian language by default
 Russian grammar must be correct
 Fall24-October10 is format type, this is must not be changed to anything else
-Publishing uses the RustyBlogger posts CRUD API; set RUSTY_BLOGGER_SITE_URL and RUSTY_BLOGGER_POST_EDITOR_KEY in .env
+Publishing uses the RustyBlogger posts CRUD API; set RUSTY_BLOGGER_SITES in .env as a JSON array of objects with site, editorKey, and mediaBaseUrl
 Media files are referenced as /media/<filename>; keep local files in media and upload them with "PYTHONIOENCODING=utf-8 python3 tools/mediaUploader.py <filename>"
 Media upload uses the RustyBlogger media CRUD API: PUT /api/media/<filename> uploads raw bytes, GET /api/media/<filename> checks an entry, DELETE /api/media/<filename> removes it, and --override replaces an existing file
 Only direct children of the server media directory are managed; media names cannot contain slashes, dot-dot, or the characters :*?"<>|

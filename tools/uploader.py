@@ -7,8 +7,7 @@ from typing import Dict, List, Optional, Tuple
 from blogApi import (
     BlogApiError,
     RustyBloggerClient,
-    configured_editor_key,
-    configured_site_url,
+    configured_sites,
     load_environment_file,
     repository_directory,
 )
@@ -93,7 +92,7 @@ def main() -> int:
     load_environment_file(repository_directory())
 
     try:
-        client = RustyBloggerClient(configured_site_url(), configured_editor_key())
+        sites = configured_sites()
     except BlogApiError as error:
         print(error, file=sys.stderr)
         return 1
@@ -105,27 +104,29 @@ def main() -> int:
         return 1
 
     failures = 0
-    for language, body_html in sections.items():
-        title = titles.get(language)
-        if not title:
-            print(f"{language}: skipped, title is missing", file=sys.stderr)
-            failures += 1
-            continue
-        post = {
-            "slug": slug,
-            "language": language,
-            "title": title,
-            "categories": categories,
-            "body_html": body_html,
-            "source_path": f"{slug}.txt",
-        }
-        try:
-            client.upsert_post(post)
-        except (BlogApiError, OSError, urllib.error.URLError) as error:
-            print(f"{language}: failed: {error}", file=sys.stderr)
-            failures += 1
-        else:
-            print(f"{language}: uploaded")
+    for site in sites:
+        client = RustyBloggerClient(site)
+        for language, body_html in sections.items():
+            title = titles.get(language)
+            if not title:
+                print(f"{site.site_url} {language}: skipped, title is missing", file=sys.stderr)
+                failures += 1
+                continue
+            post = {
+                "slug": slug,
+                "language": language,
+                "title": title,
+                "categories": categories,
+                "body_html": body_html,
+                "source_path": f"{slug}.txt",
+            }
+            try:
+                client.upsert_post(post)
+            except (BlogApiError, OSError, urllib.error.URLError) as error:
+                print(f"{site.site_url} {language}: failed: {error}", file=sys.stderr)
+                failures += 1
+            else:
+                print(f"{site.site_url} {language}: uploaded")
 
     return 1 if failures else 0
 

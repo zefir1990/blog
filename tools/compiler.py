@@ -9,6 +9,8 @@ import time
 
 from dotenv import load_dotenv
 
+from blogApi import configured_media_base_url
+
 load_dotenv()
 
 def askOllama(prompt):
@@ -259,7 +261,7 @@ def translate(text, type, source, destination):
                 break
             except TranslatorConfigurationError as error:
                 print(f"Translation aborted: {error}")
-                print("Set AZURE_TRANSLATOR_KEY (and AZURE_TRANSLATOR_REGION if your resource needs one) in .env")
+                print("Set AZURE_TRANSLATOR_KEY (and AZURE_TRANSLATOR_REGION if your resource needs one) in the environment")
                 exit(1)
             except Exception as error:
                 print(error)
@@ -418,7 +420,7 @@ if translatorType == "google":
 else:
     translatorLanguageCodes = microsoftTranslateLanguageCodes
 
-mediaBaseUrl = os.environ.get("RUSTY_BLOGGER_MEDIA_BASE_URL", "/media").rstrip("/")
+mediaBaseUrl = configured_media_base_url()
 
 def uploadImage(filename):
     filename = filename.strip()

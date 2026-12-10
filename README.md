@@ -25,17 +25,17 @@ characters `:*?"<>|`, and uploads are limited to 128 MB.
 
 ## Configuration
 
-Set these values in `.env`:
+Set this value in `.env`:
 
 ```dotenv
-RUSTY_BLOGGER_SITE_URL=https://zefir1990.space
-RUSTY_BLOGGER_POST_EDITOR_KEY=your_editor_key
-RUSTY_BLOGGER_MEDIA_BASE_URL=/media
+RUSTY_BLOGGER_SITES=[{"site": "https://zefir1990.space", "editorKey": "your_editor_key", "mediaBaseUrl": "/media"}]
 ```
 
-`RUSTY_BLOGGER_POST_EDITOR_KEY` is required for post and media writes and is sent in the
+`RUSTY_BLOGGER_SITES` is a JSON array of sites. Posts and media are published to every listed site.
+`editorKey` is required for post and media writes and is sent in the
 `rusty-blogger-post-editor-key` header. The server must list it in its own `RUSTYBLOGGER_POST_EDITOR_KEYS`
-environment variable. `tools/compiler.py` also reads translator credentials from `.env`.
+environment variable. `mediaBaseUrl` defaults to `/media`. `tools/compiler.py` reads translator credentials
+from `AZURE_TRANSLATOR_KEY` and `AZURE_TRANSLATOR_REGION` in the process environment.
 
 ## API
 
